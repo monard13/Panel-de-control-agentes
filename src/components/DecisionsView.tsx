@@ -92,7 +92,7 @@ export function DecisionsView({ state, onApprove, onReject }: DecisionsViewProps
             return (
               <article
                 key={decision.id}
-                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4"
+                className="card-surface card-hover animate-fade-up rounded-3xl border-l-4 border-l-amber-400 dark:border-l-amber-500 p-4 sm:p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1.5 min-w-0">
@@ -248,7 +248,7 @@ export function DecisionsView({ state, onApprove, onReject }: DecisionsViewProps
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             Historial de decisiones ({resolved.length})
           </h2>
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="card-surface divide-y divide-slate-200 dark:divide-slate-800 rounded-3xl overflow-hidden">
             {resolved.map((d) => (
               <div key={d.id} className="p-4 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

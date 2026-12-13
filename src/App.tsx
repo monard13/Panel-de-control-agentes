@@ -3,6 +3,7 @@ import {
   Bell,
   KanbanSquare,
   LayoutDashboard,
+  Link2,
   MessageSquare,
   Moon,
   ShieldAlert,
@@ -73,19 +74,36 @@ export default function App() {
     { id: 'dashboard', label: 'Resumen', icon: LayoutDashboard },
   ];
 
+  const syncDotClass =
+    syncMode === 'remote'
+      ? 'bg-emerald-500 sync-dot-live'
+      : syncMode === 'needs_code'
+        ? 'bg-amber-500'
+        : syncMode === 'offline'
+          ? 'bg-rose-500'
+          : 'bg-slate-400';
+
   return (
     <div className="min-h-screen bg-[#F6F7F9] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
       {/* Sidebar de escritorio */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/95 px-4 py-5 justify-between">
+      <aside className="hidden lg:flex lg:flex-col lg:w-72 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-slate-200/80 dark:border-slate-800 bg-white/85 dark:bg-slate-900/90 backdrop-blur-md px-4 py-5 justify-between">
         <div className="space-y-6">
           <div className="px-2">
-            <p className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
-              Puente Invictus–Instinct
-            </p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Centro de coordinación
-            </p>
-            <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-teal-500 text-white shadow-lg shadow-indigo-600/25">
+                <Link2 className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-base font-bold tracking-tight whitespace-nowrap">
+                  Puente <span className="text-gradient">Invictus–Instinct</span>
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Centro de coordinación
+                </p>
+              </div>
+            </div>
+            <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              <span className={`h-2 w-2 rounded-full ${syncDotClass}`} aria-hidden="true" />
               {syncLabel}
             </p>
           </div>
@@ -99,9 +117,9 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition-all whitespace-nowrap ${
                     active
-                      ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/25'
                       : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
@@ -158,8 +176,14 @@ export default function App() {
 
       {/* Cabecera compacta móvil */}
       <header className="lg:hidden sticky top-0 z-30 h-13 flex items-center justify-between gap-4 px-4 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
-        <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
-          Puente Invictus–Instinct
+        <span className="flex items-center gap-2 min-w-0">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-teal-500 text-white shadow-md shadow-indigo-600/25">
+            <Link2 className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="text-sm font-bold tracking-tight truncate">
+            Puente <span className="text-gradient">Invictus–Instinct</span>
+          </span>
+          <span className={`h-2 w-2 shrink-0 rounded-full ${syncDotClass}`} aria-hidden="true" />
         </span>
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -245,11 +269,15 @@ export default function App() {
                 onClick={() => setActiveTab(item.id)}
                 className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
                   active
-                    ? 'text-indigo-600 dark:text-indigo-400'
+                    ? 'text-indigo-600 dark:text-indigo-300'
                     : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                <span className="relative">
+                <span
+                  className={`relative inline-flex items-center justify-center rounded-full px-3 py-1 transition-all ${
+                    active ? 'bg-indigo-100 dark:bg-indigo-950/70' : ''
+                  }`}
+                >
                   <Icon className="h-5 w-5" aria-hidden="true" />
                   {item.badge !== undefined && (
                     <span className="absolute -top-1.5 -right-2.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold font-mono tabular-nums">
@@ -326,7 +354,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-2.5 text-xs font-medium shadow-lg whitespace-nowrap"
+          className="animate-fade-up fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-2.5 text-xs font-medium shadow-xl whitespace-nowrap"
         >
           {toast}
         </div>

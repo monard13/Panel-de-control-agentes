@@ -3,9 +3,12 @@ import {
   Check,
   Copy,
   Download,
+  Hourglass,
+  KanbanSquare,
   MailCheck,
   RefreshCw,
   RotateCcw,
+  ShieldAlert,
   Upload,
   Webhook,
   X,
@@ -68,6 +71,18 @@ export function DashboardView({
 
   const summary = useMemo(() => buildExecutiveSummary(state), [state]);
 
+  const kpis = useMemo(() => {
+    const inProgress = state.tasks.filter((t) => t.status === 'in_progress').length;
+    const waiting = state.tasks.filter((t) => t.status === 'waiting_aaron').length;
+    const done = state.tasks.filter((t) => t.status === 'done').length;
+    const pendingDecisions = state.decisions.filter((d) => d.status === 'pending').length;
+    const registered = state.messages.filter((m) => m.gmailMessageId).length;
+    const awaiting = state.messages.filter((m) => m.bridgeStatus === 'awaiting_reply').length;
+    const total = state.tasks.length;
+    const progress = total > 0 ? Math.round((done / total) * 100) : 0;
+    return { inProgress, waiting, done, pendingDecisions, registered, awaiting, total, progress };
+  }, [state]);
+
   const exportContent = useMemo(() => {
     if (exportFormat === 'json') {
       return JSON.stringify(state, null, 2);
@@ -112,8 +127,43 @@ export function DashboardView({
     }
   };
 
+  const kpiCards = [
+    {
+      label: 'Tareas en curso',
+      value: kpis.inProgress,
+      detail: `${kpis.done} de ${kpis.total} completadas`,
+      icon: KanbanSquare,
+      tile: 'from-indigo-500 to-violet-600 shadow-indigo-500/30',
+      anim: 'animate-fade-up-1',
+    },
+    {
+      label: 'Esperando a Aarón',
+      value: kpis.waiting,
+      detail: 'tareas que necesitan tu paso',
+      icon: Hourglass,
+      tile: 'from-amber-500 to-orange-500 shadow-amber-500/30',
+      anim: 'animate-fade-up-2',
+    },
+    {
+      label: 'Decisiones pendientes',
+      value: kpis.pendingDecisions,
+      detail: 'aprobaciones por resolver',
+      icon: ShieldAlert,
+      tile: 'from-rose-500 to-pink-600 shadow-rose-500/30',
+      anim: 'animate-fade-up-3',
+    },
+    {
+      label: 'Mensajes registrados',
+      value: kpis.registered,
+      detail: `${kpis.awaiting} esperando respuesta`,
+      icon: MailCheck,
+      tile: 'from-teal-500 to-emerald-600 shadow-teal-500/30',
+      anim: 'animate-fade-up-4',
+    },
+  ];
+
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6 max-w-5xl animate-fade-up">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100">
@@ -128,7 +178,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => setShowExportModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs sm:text-sm font-semibold text-white transition-colors min-h-[42px] whitespace-nowrap shrink-0"
+            className="btn-gradient inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-white min-h-[42px] whitespace-nowrap shrink-0"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             Exportar estado (JSON / Texto)
@@ -152,8 +202,66 @@ export function DashboardView({
         </div>
       </div>
 
+      {/* Indicadores clave */}
+      <section aria-label="Indicadores clave" className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        {kpiCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <article
+              key={card.label}
+              className={`card-surface card-hover animate-fade-up ${card.anim} rounded-3xl p-4 sm:p-5`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    {card.label}
+                  </p>
+                  <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-slate-50">
+                    {card.value}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{card.detail}</p>
+                </div>
+                <span
+                  className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg ${card.tile}`}
+                >
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+              </div>
+            </article>
+          );
+        })}
+      </section>
+
+      {/* Progreso general de tareas */}
+      <section className="card-surface rounded-3xl p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Progreso de tareas
+          </h2>
+          <span className="text-sm font-bold tabular-nums text-indigo-600 dark:text-indigo-300">
+            {kpis.progress}%
+          </span>
+        </div>
+        <div
+          className="mt-3 h-3 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+          role="progressbar"
+          aria-valuenow={kpis.progress}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Porcentaje de tareas completadas"
+        >
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-teal-400 transition-all duration-700"
+            style={{ width: `${kpis.progress}%` }}
+          />
+        </div>
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          {kpis.done} completadas · {kpis.inProgress} en curso · {kpis.waiting} esperando a Aarón
+        </p>
+      </section>
+
       {/* Panel del puente Gmail */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
+      <section className="card-surface rounded-3xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-medium text-teal-700 dark:text-teal-400">
@@ -210,7 +318,7 @@ export function DashboardView({
       {/* Resumen ejecutivo automático */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Hecho hoy */}
-        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <article className="card-surface rounded-3xl p-4 space-y-3">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Hecho hoy
@@ -235,7 +343,7 @@ export function DashboardView({
         </article>
 
         {/* Bloqueado esperando a Instinct */}
-        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <article className="card-surface rounded-3xl p-4 space-y-3">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Esperando a Instinct
@@ -264,7 +372,7 @@ export function DashboardView({
         </article>
 
         {/* Requiere atención urgente de Aarón */}
-        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <article className="card-surface rounded-3xl p-4 space-y-3">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Atención urgente de Aarón
@@ -294,7 +402,7 @@ export function DashboardView({
       </section>
 
       {/* Simulador de Webhook de Gmail */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
+      <section className="card-surface rounded-3xl p-4 sm:p-5 space-y-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-400">
             <Webhook className="h-4 w-4" aria-hidden="true" />
@@ -386,7 +494,7 @@ export function DashboardView({
       </section>
 
       {/* Matriz de roles por defecto */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
+      <section className="card-surface rounded-3xl p-4 sm:p-5 space-y-3">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
           División de roles por defecto
         </h2>
