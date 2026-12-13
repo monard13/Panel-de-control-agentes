@@ -11,6 +11,7 @@ interface ApiResponse {
 }
 
 interface WebhookBody {
+  gmailMessageId?: string;
   threadId?: string;
   subject?: string;
   from?: string;
@@ -88,7 +89,8 @@ export default function handler(req: ApiRequest, res: ApiResponse): void {
     receivedAt: new Date().toISOString(),
     connectorType,
     event: {
-      threadId: body.threadId?.trim() || 'thread-cali-espeto',
+      gmailMessageId: body.gmailMessageId?.trim() || null,
+      threadId: body.threadId?.trim() || 'thread-coordinacion',
       subject: gmailSubject,
       author: 'Instinct',
       from: body.from?.trim() || 'instinct-gmail-bridge',

@@ -200,7 +200,7 @@ export function DecisionsView({ state, onApprove, onReject }: DecisionsViewProps
                     className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-700 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors min-h-[44px]"
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    Aprobar y Ejecutar
+                    Aprobar y dejar listo para enviar
                   </button>
 
                   {!isEditing ? (

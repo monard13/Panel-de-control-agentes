@@ -4,6 +4,7 @@ export type ConnectorType = 'gmail_bridge' | 'manual_paste' | 'future_api';
 
 export type BridgeStatus =
   | 'draft'
+  | 'ready_to_send'
   | 'sent_gmail'
   | 'awaiting_reply'
   | 'replied'
@@ -45,6 +46,9 @@ export interface Message {
   bridgeStatus: BridgeStatus;
   connectorType: ConnectorType;
   gmailSubject?: string;
+  /** ID real del mensaje de Gmail. Sin este ID, un mensaje nunca cuenta como enviado. */
+  gmailMessageId?: string;
+  sentAt?: string;
   isSecurityNotice?: boolean;
   linkedTaskId?: string;
   linkedDecisionId?: string;
