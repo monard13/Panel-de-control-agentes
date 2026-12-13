@@ -20,6 +20,8 @@ export default function App() {
   const {
     state,
     toast,
+    syncMode,
+    submitAccessCode,
     showToast,
     toggleTheme,
     setActiveThread,
@@ -39,6 +41,16 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<NavTab>('chat');
   const [showNotifications, setShowNotifications] = useState(false);
+  const [codeInput, setCodeInput] = useState('');
+
+  const syncLabel =
+    syncMode === 'remote'
+      ? 'Sincronizado con la base compartida'
+      : syncMode === 'needs_code'
+        ? 'Falta el código de acceso'
+        : syncMode === 'offline'
+          ? 'Sin conexión: guardando en este navegador'
+          : 'Solo este navegador (backend no configurado)';
 
   const pendingDecisionsCount = state.decisions.filter((d) => d.status === 'pending').length;
   const unreadNotificationsCount = state.notifications.filter((n) => !n.read).length;
@@ -71,6 +83,9 @@ export default function App() {
             </p>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               Centro de coordinación
+            </p>
+            <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              {syncLabel}
             </p>
           </div>
 
@@ -254,6 +269,55 @@ export default function App() {
         onClose={() => setShowNotifications(false)}
         onMarkAllRead={markAllNotificationsRead}
       />
+
+      {/* Código de acceso del backend compartido */}
+      {syncMode === 'needs_code' && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="access-code-title"
+        >
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <h3
+              id="access-code-title"
+              className="text-base font-semibold text-slate-900 dark:text-slate-100"
+            >
+              Código de acceso de la Puente
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              La base compartida ya está activa. Escribe tu código de acceso una vez: queda
+              guardado solo en este navegador y la Puente se sincroniza entre tus dispositivos.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitAccessCode(codeInput);
+                setCodeInput('');
+              }}
+              className="space-y-3"
+            >
+              <input
+                type="password"
+                required
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value)}
+                placeholder="Código de acceso"
+                autoComplete="current-password"
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
+              />
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-sm font-semibold text-white min-h-[44px]"
+                >
+                  Conectar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Toast sutil */}
       {toast && (
