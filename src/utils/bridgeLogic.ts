@@ -156,6 +156,8 @@ export function getBridgeStatusLabel(status: BridgeStatus, gmailSubject: string)
   switch (status) {
     case 'draft':
       return 'Borrador para Gmail';
+    case 'ready_to_send':
+      return 'Listo para enviar por Gmail';
     case 'sent_gmail':
       return `Enviado por Gmail (Asunto: ${gmailSubject})`;
     case 'awaiting_reply':
@@ -228,7 +230,9 @@ export function buildExecutiveSummary(
       (t.status === 'waiting_aaron' || (t.assignee === 'Aarón' && t.priority === 'Alta'))
   );
   const pendingDecisions = state.decisions.filter((d) => d.status === 'pending');
-  const draftMessages = state.messages.filter((m) => m.bridgeStatus === 'draft');
+  const draftMessages = state.messages.filter(
+    (m) => m.bridgeStatus === 'draft' || m.bridgeStatus === 'ready_to_send'
+  );
   const awaitingMessages = state.messages.filter(
     (m) => m.bridgeStatus === 'sent_gmail' || m.bridgeStatus === 'awaiting_reply'
   );
@@ -303,11 +307,18 @@ export function addMessageState(
     connectorType: ConnectorType;
     bridgeStatus?: BridgeStatus;
     isSecurityNotice?: boolean;
+    gmailMessageId?: string;
   },
   nowIso: string = new Date().toISOString()
 ): AppState {
   const trimmed = input.content.trim();
   if (!trimmed) return state;
+
+  // Idempotencia: el mismo mensaje de Gmail nunca se importa dos veces.
+  const gmailMessageId = input.gmailMessageId?.trim() || undefined;
+  if (gmailMessageId && state.messages.some((m) => m.gmailMessageId === gmailMessageId)) {
+    return state;
+  }
 
   let resolvedStatus: BridgeStatus = input.bridgeStatus ?? 'internal';
   if (!input.bridgeStatus) {
@@ -328,6 +339,7 @@ export function addMessageState(
     bridgeStatus: resolvedStatus,
     connectorType: input.connectorType,
     gmailSubject: input.recipient === 'Instinct' ? state.bridge.gmailSubject : undefined,
+    gmailMessageId,
     isSecurityNotice: input.isSecurityNotice,
   };
 
@@ -373,17 +385,27 @@ export function addMessageState(
 export function markMessageSentViaGmail(
   state: AppState,
   messageId: string,
+  gmailMessageId: string,
   nowIso: string = new Date().toISOString()
 ): AppState {
   const target = state.messages.find((m) => m.id === messageId);
   if (!target) return state;
 
+  // Contrato del puente: sin el ID real de Gmail, nada cuenta como enviado.
+  const cleanGmailId = gmailMessageId.trim();
+  if (!cleanGmailId) return state;
+  if (state.messages.some((m) => m.id !== messageId && m.gmailMessageId === cleanGmailId)) {
+    return state;
+  }
+
   const messages = state.messages.map((m) =>
     m.id === messageId
       ? {
           ...m,
-          bridgeStatus: 'sent_gmail' as BridgeStatus,
+          bridgeStatus: 'awaiting_reply' as BridgeStatus,
           gmailSubject: state.bridge.gmailSubject,
+          gmailMessageId: cleanGmailId,
+          sentAt: nowIso,
         }
       : m
   );
@@ -391,8 +413,8 @@ export function markMessageSentViaGmail(
   const notifications = [
     {
       id: createId('notif'),
-      title: 'Mensaje marcado como enviado por Gmail',
-      detail: `Copiado para el hilo «${state.bridge.gmailSubject}». Queda pendiente de respuesta de Instinct.`,
+      title: 'Mensaje enviado por Gmail',
+      detail: `Enviado en el hilo «${state.bridge.gmailSubject}» (ID Gmail: ${cleanGmailId}). Queda pendiente de respuesta de Instinct.`,
       agent: (target.author === 'Instinct' ? 'Instinct' : 'Invictus') as 'Instinct' | 'Invictus',
       timestamp: nowIso,
       read: false,
@@ -500,14 +522,16 @@ export function approveDecisionState(
       : t
   );
 
-  // Si hay un mensaje borrador vinculado, actualizar su contenido y estado
+  // Si hay un mensaje borrador vinculado, actualizar su contenido y dejarlo
+  // listo para enviar. Aprobar autoriza el envío, pero no lo realiza: el
+  // estado «enviado» exige el ID real de Gmail (markMessageSentViaGmail).
   const hasLinkedDraft = state.messages.some((m) => m.linkedDecisionId === decisionId);
   const messages = state.messages.map((m) =>
     m.linkedDecisionId === decisionId
       ? {
           ...m,
           content: finalPreview,
-          bridgeStatus: 'sent_gmail' as BridgeStatus,
+          bridgeStatus: 'ready_to_send' as BridgeStatus,
           gmailSubject: state.bridge.gmailSubject,
         }
       : m
@@ -522,7 +546,7 @@ export function approveDecisionState(
       decision.linkedTaskId ? 'La tarea asociada pasó a «En curso».' : ''
     }${hasLinkedDraft ? ` Texto autorizado para envío en Gmail «${state.bridge.gmailSubject}».` : ''}`,
     timestamp: nowIso,
-    bridgeStatus: hasLinkedDraft ? 'sent_gmail' : 'internal',
+    bridgeStatus: 'internal',
     connectorType: decision.connectorType,
     gmailSubject: hasLinkedDraft ? state.bridge.gmailSubject : undefined,
     linkedDecisionId: decision.id,
@@ -624,11 +648,17 @@ export function simulateGmailWebhookState(
     content: string;
     requiresApproval: boolean;
     riskCategory?: RiskCategory;
+    gmailMessageId?: string;
   },
   nowIso: string = new Date().toISOString()
 ): AppState {
   const trimmed = input.content.trim();
   if (!trimmed) return state;
+
+  const gmailMessageId = input.gmailMessageId?.trim() || undefined;
+  if (gmailMessageId && state.messages.some((m) => m.gmailMessageId === gmailMessageId)) {
+    return state;
+  }
 
   const targetThread =
     state.threads.find((t) => t.id === input.threadId) ?? state.threads[0];
@@ -647,6 +677,7 @@ export function simulateGmailWebhookState(
     bridgeStatus: 'replied',
     connectorType: 'gmail_bridge',
     gmailSubject: state.bridge.gmailSubject,
+    gmailMessageId,
     linkedDecisionId: decisionId,
   };
 

@@ -25,13 +25,66 @@ test('suggestAssignee routes tasks to the right participant', () => {
   );
 });
 
-test('markMessageSentViaGmail transitions draft to sent_gmail and notifies', () => {
+test('markMessageSentViaGmail requires a real Gmail ID and marks awaiting reply', () => {
   const seed = createSeedState('2026-12-12T12:00:00.000Z');
-  const next = markMessageSentViaGmail(seed, 'msg-3', '2026-12-12T12:05:00.000Z');
-  const updated = next.messages.find((m) => m.id === 'msg-3');
-  assert.equal(updated?.bridgeStatus, 'sent_gmail');
+  const withDraft = addMessageState(
+    seed,
+    {
+      threadId: 'thread-coordinacion',
+      author: 'Invictus',
+      recipient: 'Instinct',
+      content: 'Borrador de prueba para el puente',
+      connectorType: 'gmail_bridge',
+    },
+    '2026-12-12T12:03:00.000Z'
+  );
+  const draft = withDraft.messages[withDraft.messages.length - 1];
+  assert.equal(draft.bridgeStatus, 'draft');
+
+  // Sin ID real de Gmail, nada cuenta como enviado.
+  const noId = markMessageSentViaGmail(withDraft, draft.id, '   ', '2026-12-12T12:04:00.000Z');
+  assert.equal(noId.messages.find((m) => m.id === draft.id)?.bridgeStatus, 'draft');
+
+  const next = markMessageSentViaGmail(
+    withDraft,
+    draft.id,
+    '1a26ffff00000001',
+    '2026-12-12T12:05:00.000Z'
+  );
+  const updated = next.messages.find((m) => m.id === draft.id);
+  assert.equal(updated?.bridgeStatus, 'awaiting_reply');
+  assert.equal(updated?.gmailMessageId, '1a26ffff00000001');
+  assert.equal(updated?.sentAt, '2026-12-12T12:05:00.000Z');
   assert.equal(updated?.gmailSubject, 'Coordinación Invictus');
-  assert.equal(next.notifications.length, seed.notifications.length + 1);
+  assert.equal(next.notifications.length, withDraft.notifications.length + 1);
+});
+
+test('importing the same Gmail message twice is idempotent', () => {
+  const seed = createSeedState('2026-12-12T12:00:00.000Z');
+  const input = {
+    threadId: 'thread-coordinacion',
+    author: 'Instinct' as const,
+    recipient: 'Invictus' as const,
+    content: 'Respuesta importada de prueba',
+    connectorType: 'gmail_bridge' as const,
+    gmailMessageId: '1a26ffff00000002',
+  };
+  const once = addMessageState(seed, input, '2026-12-12T12:06:00.000Z');
+  const twice = addMessageState(once, input, '2026-12-12T12:07:00.000Z');
+  assert.equal(once.messages.length, seed.messages.length + 1);
+  assert.equal(twice.messages.length, once.messages.length);
+
+  const webhookTwice = simulateGmailWebhookState(
+    once,
+    {
+      threadId: 'thread-coordinacion',
+      content: 'Respuesta importada de prueba',
+      requiresApproval: false,
+      gmailMessageId: '1a26ffff00000002',
+    },
+    '2026-12-12T12:08:00.000Z'
+  );
+  assert.equal(webhookTwice.messages.length, once.messages.length);
 });
 
 test('addMessageState creates governance notice when Invictus writes to Instinct', () => {
@@ -39,7 +92,7 @@ test('addMessageState creates governance notice when Invictus writes to Instinct
   const next = addMessageState(
     seed,
     {
-      threadId: 'thread-cali-espeto',
+      threadId: 'thread-coordinacion',
       author: 'Invictus',
       recipient: 'Instinct',
       content: 'Seguimiento rutinario de horarios',
@@ -56,16 +109,17 @@ test('approveDecisionState updates decision, moves linked task to in_progress, a
   const seed = createSeedState('2026-12-12T12:00:00.000Z');
   const next = approveDecisionState(
     seed,
-    'dec-primer-paquete',
+    'dec-primera-tarea-puente',
     'Texto editado para Gmail',
     '2026-12-12T12:15:00.000Z'
   );
 
-  const decision = next.decisions.find((d) => d.id === 'dec-primer-paquete');
+  const decision = next.decisions.find((d) => d.id === 'dec-primera-tarea-puente');
   assert.equal(decision?.status, 'approved');
   assert.equal(decision?.previewText, 'Texto editado para Gmail');
+  assert.equal(decision?.resolvedAt, '2026-12-12T12:15:00.000Z');
 
-  const task = next.tasks.find((t) => t.id === 'task-confirmar');
+  const task = next.tasks.find((t) => t.id === 'task-puente-arreglos');
   assert.equal(task?.status, 'in_progress');
 
   assert.equal(next.messages.length, seed.messages.length + 1);
@@ -76,26 +130,32 @@ test('rejectDecisionState records reason and keeps linked task unchanged', () =>
   const seed = createSeedState('2026-12-12T12:00:00.000Z');
   const next = rejectDecisionState(
     seed,
-    'dec-primer-paquete',
-    'Esperar confirmación de fechas con Carolina',
+    'dec-primera-tarea-puente',
+    'Esperar a que la cotización del corazón esté completa',
     '2026-12-12T12:20:00.000Z'
   );
 
-  const decision = next.decisions.find((d) => d.id === 'dec-primer-paquete');
+  const decision = next.decisions.find((d) => d.id === 'dec-primera-tarea-puente');
   assert.equal(decision?.status, 'rejected');
-  assert.equal(decision?.rejectionReason, 'Esperar confirmación de fechas con Carolina');
-  assert.equal(next.tasks.find((t) => t.id === 'task-confirmar')?.status, 'waiting_aaron');
+  assert.equal(
+    decision?.rejectionReason,
+    'Esperar a que la cotización del corazón esté completa'
+  );
+  assert.equal(
+    next.tasks.find((t) => t.id === 'task-puente-arreglos')?.status,
+    'waiting_aaron'
+  );
 });
 
 test('formatMessageForGmail and buildExportText include key bridge metadata', () => {
   const seed = createSeedState('2026-12-12T12:00:00.000Z');
   const formatted = formatMessageForGmail(
     seed.threads[0],
-    seed.messages[2],
+    seed.messages.find((m) => m.id === 'msg-cali-pausa')!,
     seed.bridge.gmailSubject
   );
   assert.match(formatted, /Asunto: Coordinación Invictus/);
-  assert.match(formatted, /Cali/);
+  assert.match(formatted, /pausar el viaje a Cali/);
 
   const summary = buildExecutiveSummary(seed, '2026-12-12T12:00:00.000Z');
   assert.equal(summary.pendingDecisions.length, 1);
@@ -112,7 +172,7 @@ test('simulateGmailWebhookState inserts Instinct message and optional pending de
   const withoutApproval = simulateGmailWebhookState(
     seed,
     {
-      threadId: 'thread-cali-espeto',
+      threadId: 'thread-espeto-corazon',
       content: 'Confirmado: el 22 dic en la tarde está libre.',
       requiresApproval: false,
     },
@@ -127,7 +187,7 @@ test('simulateGmailWebhookState inserts Instinct message and optional pending de
   const withApproval = simulateGmailWebhookState(
     seed,
     {
-      threadId: 'thread-cali-espeto',
+      threadId: 'thread-espeto-corazon',
       content: 'El taller pide anticipo de $800.000 COP para reservar fecha.',
       requiresApproval: true,
       riskCategory: 'Gasto/Reserva',

@@ -89,6 +89,7 @@ export function useAppState() {
     recipient: Participant | 'Todos';
     content: string;
     connectorType: ConnectorType;
+    gmailMessageId?: string;
   }) => {
     setState((prev) => addMessageState(prev, input));
     if (input.author === 'Instinct') {
@@ -115,9 +116,13 @@ export function useAppState() {
     );
   };
 
-  const markSentGmail = (messageId: string) => {
-    setState((prev) => markMessageSentViaGmail(prev, messageId));
-    showToast('Copiado y marcado como enviado por Gmail');
+  const markSentGmail = (messageId: string, gmailMessageId: string) => {
+    if (!gmailMessageId.trim()) {
+      showToast('Falta el ID real de Gmail: sin ese ID el mensaje no cuenta como enviado');
+      return;
+    }
+    setState((prev) => markMessageSentViaGmail(prev, messageId, gmailMessageId));
+    showToast('Envío registrado con su ID de Gmail. Pendiente de respuesta de Instinct');
   };
 
   const createTask = (input: {

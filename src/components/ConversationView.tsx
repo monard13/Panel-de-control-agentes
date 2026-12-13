@@ -31,8 +31,9 @@ interface ConversationViewProps {
     recipient: Participant | 'Todos';
     content: string;
     connectorType: 'gmail_bridge' | 'manual_paste' | 'future_api';
+    gmailMessageId?: string;
   }) => void;
-  onMarkSentGmail: (messageId: string) => void;
+  onMarkSentGmail: (messageId: string, gmailMessageId: string) => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -94,6 +95,9 @@ export function ConversationView({
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [pasteOrigin, setPasteOrigin] = useState<'Gmail' | 'WhatsApp'>('Gmail');
+  const [pasteGmailId, setPasteGmailId] = useState('');
+  const [sendTarget, setSendTarget] = useState<Message | null>(null);
+  const [sendGmailId, setSendGmailId] = useState('');
 
   const activeThread = useMemo(
     () => state.threads.find((t) => t.id === state.activeThreadId) ?? state.threads[0],
@@ -112,11 +116,25 @@ export function ConversationView({
     await copyTextSafe(formatted);
     setCopiedId(message.id);
     window.setTimeout(() => setCopiedId((prev) => (prev === message.id ? null : prev)), 2000);
-    if (message.bridgeStatus === 'draft') {
-      onMarkSentGmail(message.id);
-    } else {
-      onShowToast('Texto formateado copiado al portapapeles');
+    // Copiar no es enviar: el estado solo cambia al registrar el ID real de Gmail.
+    onShowToast('Texto copiado. Cuando lo envíes en Gmail, registra aquí su ID');
+  };
+
+  const handleConfirmSent = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sendTarget) return;
+    const gmailId = sendGmailId.trim();
+    if (!gmailId) {
+      onShowToast('Pega el ID real del mensaje de Gmail para registrar el envío');
+      return;
     }
+    if (state.messages.some((m) => m.id !== sendTarget.id && m.gmailMessageId === gmailId)) {
+      onShowToast('Ese ID de Gmail ya está registrado en otro mensaje');
+      return;
+    }
+    onMarkSentGmail(sendTarget.id, gmailId);
+    setSendTarget(null);
+    setSendGmailId('');
   };
 
   const handleSubmitDraft = (e: React.FormEvent) => {
@@ -140,14 +158,21 @@ export function ConversationView({
   const handleImportPaste = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeThread || !pasteText.trim()) return;
+    const gmailId = pasteGmailId.trim() || undefined;
+    if (gmailId && state.messages.some((m) => m.gmailMessageId === gmailId)) {
+      onShowToast('Esa respuesta ya estaba importada (mismo ID de Gmail)');
+      return;
+    }
     onSendMessage({
       threadId: activeThread.id,
       author: 'Instinct',
       recipient: 'Invictus',
       content: `[Importado de ${pasteOrigin}]\n${pasteText.trim()}`,
       connectorType: 'manual_paste',
+      gmailMessageId: gmailId,
     });
     setPasteText('');
+    setPasteGmailId('');
     setShowPasteModal(false);
   };
 
@@ -177,6 +202,7 @@ export function ConversationView({
   const getStatusTextClass = (status: Message['bridgeStatus']) => {
     switch (status) {
       case 'draft':
+      case 'ready_to_send':
         return 'text-amber-700 dark:text-amber-400';
       case 'sent_gmail':
       case 'awaiting_reply':
@@ -342,6 +368,16 @@ export function ConversationView({
                         <span className="text-slate-500 dark:text-slate-400">
                           {getConnectorLabel(msg.connectorType)}
                         </span>
+                        {msg.gmailMessageId && (
+                          <>
+                            <span className="text-slate-400" aria-hidden="true">
+                              ·
+                            </span>
+                            <span className="text-slate-500 dark:text-slate-400 font-mono">
+                              ID Gmail: {msg.gmailMessageId}
+                            </span>
+                          </>
+                        )}
                         {(msg.bridgeStatus === 'sent_gmail' ||
                           msg.bridgeStatus === 'awaiting_reply') && (
                           <>
@@ -355,6 +391,19 @@ export function ConversationView({
                         )}
                       </div>
 
+                      {showGmailAction &&
+                        (msg.bridgeStatus === 'draft' || msg.bridgeStatus === 'ready_to_send') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSendTarget(msg);
+                              setSendGmailId('');
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors whitespace-nowrap shrink-0 min-h-[34px]"
+                          >
+                            Registrar envío por Gmail
+                          </button>
+                        )}
                       {showGmailAction && (
                         <button
                           type="button"
@@ -503,6 +552,13 @@ export function ConversationView({
                   </button>
                 ))}
               </div>
+              <input
+                type="text"
+                value={pasteGmailId}
+                onChange={(e) => setPasteGmailId(e.target.value)}
+                placeholder="ID del mensaje de Gmail (opcional, evita duplicados)"
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
+              />
               <textarea
                 required
                 rows={5}
@@ -524,6 +580,64 @@ export function ConversationView({
                   className="rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2 text-sm font-semibold text-white min-h-[44px]"
                 >
                   Vincular al hilo
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Registrar envío por Gmail */}
+      {sendTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="send-modal-title"
+        >
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3
+                id="send-modal-title"
+                className="text-base font-semibold text-slate-900 dark:text-slate-100"
+              >
+                Registrar envío por Gmail
+              </h3>
+              <button
+                type="button"
+                aria-label="Cerrar ventana"
+                onClick={() => setSendTarget(null)}
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Un mensaje solo cuenta como enviado con el <strong>ID real de Gmail</strong> que lo
+              confirma. Pega aquí ese ID y el mensaje quedará «Pendiente de respuesta».
+            </p>
+            <form onSubmit={handleConfirmSent} className="space-y-3">
+              <input
+                type="text"
+                required
+                value={sendGmailId}
+                onChange={(e) => setSendGmailId(e.target.value)}
+                placeholder="ID del mensaje de Gmail (ej. 1a26b7...)"
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
+              />
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSendTarget(null)}
+                  className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 min-h-[44px]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-sm font-semibold text-white min-h-[44px]"
+                >
+                  Registrar envío
                 </button>
               </div>
             </form>
