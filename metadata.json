@@ -1,0 +1,6 @@
+{
+  "name": "Puente Invictus–Instinct",
+  "description": "Centro de mando y coordinación personal para gestionar comunicación, tareas y aprobaciones entre Aarón, Invictus e Instinct mediante el puente Gmail.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
