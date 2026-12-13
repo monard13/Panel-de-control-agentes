@@ -1,4 +1,4 @@
-import {
+import type {
   AppState,
   BridgeStatus,
   ConnectorType,
@@ -10,7 +10,7 @@ import {
   TaskPriority,
   TaskStatus,
   Thread,
-} from '../types';
+} from '../types.js';
 
 export interface RoleSuggestion {
   agent: Participant;

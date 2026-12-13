@@ -1,4 +1,4 @@
-import { AppState } from '../types';
+import type { AppState } from '../types.js';
 
 export const STORAGE_KEY = 'puente_invictus_instinct_v1';
 

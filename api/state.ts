@@ -1,4 +1,4 @@
-import { isBackendConfigured, putStateRow, readStateRow } from './_db';
+import { isBackendConfigured, putStateRow, readStateRow } from './_db.js';
 
 interface ApiRequest {
   method?: string;

@@ -1,7 +1,7 @@
-import { createSeedState } from '../src/data/seed';
-import { AppState, RiskCategory } from '../src/types';
-import { simulateGmailWebhookState } from '../src/utils/bridgeLogic';
-import { insertEvent, isBackendConfigured, putStateRow, readStateRow } from './_db';
+import { createSeedState } from '../src/data/seed.js';
+import type { AppState, RiskCategory } from '../src/types.js';
+import { simulateGmailWebhookState } from '../src/utils/bridgeLogic.js';
+import { insertEvent, isBackendConfigured, putStateRow, readStateRow } from './_db.js';
 
 interface ApiRequest {
   method?: string;
