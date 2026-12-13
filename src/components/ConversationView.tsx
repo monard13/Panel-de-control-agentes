@@ -282,7 +282,7 @@ export function ConversationView({
       </aside>
 
       {/* Área de conversación */}
-      <section className="flex flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden min-h-[520px] lg:min-h-0 lg:h-full">
+      <section className="card-surface animate-fade-up flex flex-col rounded-3xl overflow-hidden min-h-[520px] lg:min-h-0 lg:h-full">
         {/* Cabecera del hilo */}
         <div className="border-b border-slate-200 dark:border-slate-800 px-4 py-3.5 sm:px-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -399,7 +399,7 @@ export function ConversationView({
                               setSendTarget(msg);
                               setSendGmailId('');
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors whitespace-nowrap shrink-0 min-h-[34px]"
+                            className="inline-flex items-center gap-1.5 btn-gradient rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors whitespace-nowrap shrink-0 min-h-[34px]"
                           >
                             Registrar envío por Gmail
                           </button>
@@ -494,7 +494,7 @@ export function ConversationView({
             <button
               type="submit"
               disabled={!draft.trim()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors min-h-[44px] whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl btn-gradient disabled:opacity-40 px-4 py-2.5 text-sm font-semibold text-white transition-colors min-h-[44px] whitespace-nowrap shrink-0"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">
@@ -635,7 +635,7 @@ export function ConversationView({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-sm font-semibold text-white min-h-[44px]"
+                  className="btn-gradient rounded-xl px-4 py-2 text-sm font-semibold text-white min-h-[44px]"
                 >
                   Registrar envío
                 </button>
@@ -706,7 +706,7 @@ export function ConversationView({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-sm font-semibold text-white min-h-[44px]"
+                  className="btn-gradient rounded-xl px-4 py-2 text-sm font-semibold text-white min-h-[44px]"
                 >
                   Crear hilo
                 </button>
