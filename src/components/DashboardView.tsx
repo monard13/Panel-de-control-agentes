@@ -6,6 +6,7 @@ import {
   MailCheck,
   RefreshCw,
   RotateCcw,
+  Upload,
   Webhook,
   X,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ interface DashboardViewProps {
     riskCategory?: RiskCategory;
   }) => void;
   onResetSeedData: () => void;
+  onImportJsonState: (rawJson: string) => Promise<boolean>;
   onShowToast: (msg: string) => void;
 }
 
@@ -35,8 +37,12 @@ export function DashboardView({
   onRecordBridgeCheck,
   onSimulateWebhook,
   onResetSeedData,
+  onImportJsonState,
   onShowToast,
 }: DashboardViewProps) {
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFormat, setExportFormat] = useState<'text' | 'json'>('text');
   const [copied, setCopied] = useState(false);
@@ -69,6 +75,32 @@ export function DashboardView({
     return buildExportText(state);
   }, [exportFormat, state]);
 
+  const handleImportFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setImportText(text);
+      setImportError(null);
+    } catch {
+      setImportError('No se pudo leer el archivo elegido.');
+    }
+  };
+
+  const handleImportSubmit = async () => {
+    if (!importText.trim()) {
+      setImportError('Elige un archivo JSON o pega el contenido del estado.');
+      return;
+    }
+    const ok = await onImportJsonState(importText);
+    if (ok) {
+      setShowImportModal(false);
+      setImportText('');
+      setImportError(null);
+    } else {
+      setImportError('JSON inválido: no se pudo importar el estado.');
+    }
+  };
+
   const handleCopyExport = async () => {
     try {
       await navigator.clipboard.writeText(exportContent);
@@ -100,6 +132,14 @@ export function DashboardView({
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             Exportar estado (JSON / Texto)
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowImportModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 transition-colors min-h-[42px] whitespace-nowrap shrink-0"
+          >
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Importar JSON
           </button>
           <button
             type="button"
@@ -373,6 +413,83 @@ export function DashboardView({
           </div>
         </div>
       </section>
+
+      {/* Modal: Importar estado JSON */}
+      {showImportModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="import-modal-title"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <h2
+                id="import-modal-title"
+                className="text-base font-semibold text-slate-900 dark:text-slate-100"
+              >
+                Importar estado (JSON)
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowImportModal(false)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label="Cerrar"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              El estado importado reemplaza el estado actual de la Puente. Si la base
+              compartida está activa, el estado importado se sincroniza a la base.
+              Exporta el estado actual antes si quieres conservar una copia.
+            </p>
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Archivo JSON
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => void handleImportFile(e.target.files?.[0])}
+                  className="mt-1 block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-indigo-700"
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                O pega el JSON aquí
+                <textarea
+                  value={importText}
+                  onChange={(e) => {
+                    setImportText(e.target.value);
+                    setImportError(null);
+                  }}
+                  rows={6}
+                  placeholder='{"threads": [...], "messages": [...], "tasks": [...]}'
+                  className="mt-1 block w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-800 dark:text-slate-100"
+                />
+              </label>
+              {importError && (
+                <p className="text-xs text-red-600 dark:text-red-400">{importError}</p>
+              )}
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowImportModal(false)}
+                className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[42px]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleImportSubmit()}
+                className="rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs sm:text-sm font-semibold text-white min-h-[42px]"
+              >
+                Importar y reemplazar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Exportar estado */}
       {showExportModal && (

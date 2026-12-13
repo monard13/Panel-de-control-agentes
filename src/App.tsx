@@ -36,6 +36,7 @@ export default function App() {
     rejectDecision,
     recordBridgeCheck,
     markAllNotificationsRead,
+    importJsonState,
     resetSeedData,
   } = useAppState();
 
@@ -222,6 +223,7 @@ export default function App() {
             onRecordBridgeCheck={recordBridgeCheck}
             onSimulateWebhook={simulateGmailWebhook}
             onResetSeedData={resetSeedData}
+            onImportJsonState={importJsonState}
             onShowToast={showToast}
           />
         )}
