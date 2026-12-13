@@ -11,7 +11,7 @@ function normalizeConnector(value: unknown, fallback: ConnectorType): ConnectorT
   return fallback;
 }
 
-function normalizeState(raw: unknown): AppState {
+export function normalizeState(raw: unknown): AppState {
   const seed = createSeedState();
   if (!raw || typeof raw !== 'object') return seed;
 
