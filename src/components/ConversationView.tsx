@@ -192,6 +192,8 @@ export function ConversationView({
     switch (author) {
       case 'Aarón':
         return 'bg-indigo-50/75 dark:bg-indigo-950/35 border-indigo-200/80 dark:border-indigo-800/60';
+      case 'Sahara':
+        return 'bg-violet-50/75 dark:bg-violet-950/35 border-violet-200 dark:border-violet-800';
       case 'Invictus':
         return 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800';
       case 'Instinct':

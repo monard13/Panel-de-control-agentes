@@ -6,6 +6,7 @@ const AVATAR_STYLES: Record<Participant, { bg: string; text: string; initial: st
     text: 'text-white',
     initial: 'A',
   },
+  Sahara: { bg: 'bg-violet-700 dark:bg-violet-600', text: 'text-white', initial: 'S' },
   Invictus: {
     bg: 'bg-teal-700 dark:bg-teal-600',
     text: 'text-white',
@@ -22,6 +23,8 @@ export function getParticipantBadgeClass(participant: Participant): string {
   switch (participant) {
     case 'Aarón':
       return 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200/80 dark:border-indigo-800/70';
+    case 'Sahara':
+      return 'text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 border-violet-200 dark:border-violet-800';
     case 'Invictus':
       return 'text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border-teal-200/80 dark:border-teal-800/70';
     case 'Instinct':

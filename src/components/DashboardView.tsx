@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowUpRight,
   Check,
+  CircleDot,
+  ListTodo,
   Copy,
   Download,
   Hourglass,
@@ -19,10 +22,13 @@ import {
   buildExportText,
   formatMinutesAgo,
   getConnectorLabel,
+  getTaskStatusLabel,
 } from '../utils/bridgeLogic';
 
 interface DashboardViewProps {
   state: AppState;
+  onOpenTasks: () => void;
+  onOpenDecisions: () => void;
   onRecordBridgeCheck: () => void;
   onSimulateWebhook: (input: {
     threadId: string;
@@ -37,6 +43,8 @@ interface DashboardViewProps {
 
 export function DashboardView({
   state,
+  onOpenTasks,
+  onOpenDecisions,
   onRecordBridgeCheck,
   onSimulateWebhook,
   onResetSeedData,
@@ -70,6 +78,18 @@ export function DashboardView({
   };
 
   const summary = useMemo(() => buildExecutiveSummary(state), [state]);
+
+  const openTasks = useMemo(
+    () => state.tasks.filter((task) => task.status !== 'done').sort((a, b) =>
+      (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || a.title.localeCompare(b.title)
+    ),
+    [state.tasks]
+  );
+  const owners = [...new Set(openTasks.map((task) => task.assignee))];
+  const [selectedOwner, setSelectedOwner] = useState('');
+  const visibleTasks = openTasks.filter((task) => !selectedOwner || task.assignee === selectedOwner);
+  const waiting = openTasks.filter((task) => task.status === 'waiting_aaron');
+  const threadLabels = new Map(state.threads.map((thread) => [thread.id, thread.title]));
 
   const kpis = useMemo(() => {
     const inProgress = state.tasks.filter((t) => t.status === 'in_progress').length;
@@ -163,16 +183,105 @@ export function DashboardView({
   ];
 
   return (
-    <div className="space-y-6 max-w-5xl animate-fade-up">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100">
-            Resúmenes y estado del puente
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Vista ejecutiva del flujo Aarón ↔ Invictus ↔ Instinct y control del puente Gmail.
-          </p>
+    <div className="space-y-6 max-w-7xl mx-auto animate-fade-up">
+      <header className="puente-hero relative isolate overflow-hidden rounded-[1.75rem] p-6 text-white sm:p-9">
+        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-teal-200">
+          <CircleDot className="h-4 w-4" aria-hidden="true" /> Puente · Seguimiento
+        </p>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-5xl">Panel de operaciones</h1>
+        <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-200 sm:text-base">
+          Revisa lo que necesita tu decisión y sigue el trabajo de cada responsable.
+        </p>
+      </header>
+
+      <section className="card-surface rounded-3xl p-5 sm:p-6" aria-labelledby="puente-team-roles">
+        <p className="text-xs font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">Organización del equipo</p>
+        <h2 id="puente-team-roles" className="mt-1 text-xl font-bold">Roles del equipo</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            ['Sahara', 'Coordina', 'Ordena prioridades, reparte el trabajo y reúne avances, bloqueos y decisiones.'],
+            ['Invictus', 'Ejecuta y verifica', 'Contrasta cifras y fuentes, y ejecuta las tareas operativas ya autorizadas.'],
+            ['Instinct', 'Investiga y apoya', 'Prepara comparativas y borradores, y hace seguimiento de los pendientes.'],
+            ['Monard', 'Decide y aprueba', 'Define prioridades y aprueba gastos, compromisos y decisiones importantes.'],
+          ].map(([name, role, description]) => (
+            <div key={name} className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+              <h3 className="font-bold">{name}</h3>
+              <p className="mt-1 text-xs font-semibold text-violet-700 dark:text-violet-300">{role}</p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{description}</p>
+            </div>
+          ))}
         </div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-[0.92fr_1.08fr]">
+        <section className="card-surface rounded-3xl p-5 sm:p-6" aria-labelledby="decision-inbox">
+          <div className="flex items-center gap-3">
+            <span className="rounded-xl bg-amber-100 p-2.5 text-amber-800 dark:bg-amber-900/45 dark:text-amber-200">
+              <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <h2 id="decision-inbox" className="text-lg font-bold">Necesita tu decisión</h2>
+          </div>
+          {summary.pendingDecisions.length + waiting.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">No hay decisiones ni tareas esperando tu respuesta.</p>
+          ) : (
+            <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
+              {summary.pendingDecisions.slice(0, 4).map((decision) => (
+                <li key={decision.id} className="py-3 first:pt-0">
+                  <p className="break-words text-sm font-semibold">{decision.title}</p>
+                  <p className="mt-1 break-words text-xs text-slate-600 dark:text-slate-300">
+                    {decision.requestingAgent} · {decision.riskCategory}
+                  </p>
+                </li>
+              ))}
+              {waiting.filter((task) => !summary.pendingDecisions.some((decision) => decision.linkedTaskId === task.id)).slice(0, 3).map((task) => (
+                <li key={task.id} className="py-3 first:pt-0">
+                  <p className="break-words text-sm font-semibold">{task.title}</p>
+                  <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">Tarea en espera</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" onClick={onOpenDecisions} className="mt-4 inline-flex min-h-11 items-center gap-1 rounded-xl bg-indigo-700 px-3 text-sm font-semibold text-white hover:bg-indigo-800">
+            Abrir decisiones <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </section>
+
+        <section className="card-surface min-w-0 rounded-3xl p-5 sm:p-6" aria-labelledby="owner-tasks">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="rounded-xl bg-teal-100 p-2.5 text-teal-800 dark:bg-teal-900/45 dark:text-teal-200">
+                <ListTodo className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h2 id="owner-tasks" className="text-lg font-bold">Tareas por responsable</h2>
+            </div>
+            <select aria-label="Filtrar por responsable" value={selectedOwner} onChange={(event) => setSelectedOwner(event.target.value)}
+              className="min-h-11 max-w-full rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+              <option value="">Todo el equipo</option>
+              {[...new Set([...owners, ...(selectedOwner ? [selectedOwner] : [])])].map((owner) => <option key={owner}>{owner}</option>)}
+            </select>
+          </div>
+          <ul className="mt-4 space-y-2">
+            {visibleTasks.slice(0, 5).map((task) => (
+              <li key={task.id} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="min-w-0 flex-1 basis-48 break-words text-sm font-semibold">{task.title}</p>
+                  <span className="rounded-full bg-indigo-100 px-2 py-1 text-xs font-medium text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">{getTaskStatusLabel(task.status)}</span>
+                </div>
+                <p className="mt-1 break-words text-xs text-slate-600 dark:text-slate-300">
+                  {[task.assignee, threadLabels.get(task.threadId), task.dueDate || 'Sin fecha'].filter(Boolean).join(' · ')}
+                </p>
+              </li>
+            ))}
+          </ul>
+          {visibleTasks.length === 0 && <p className="text-sm text-slate-600 dark:text-slate-300">No hay tareas abiertas en esta vista.</p>}
+          <button type="button" onClick={onOpenTasks} className="mt-4 inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50 dark:text-indigo-200 dark:hover:bg-indigo-950">
+            Ver tablero de tareas <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </section>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-bold">Estado general</h2>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -266,7 +375,7 @@ export function DashboardView({
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-medium text-teal-700 dark:text-teal-400">
               <MailCheck className="h-4 w-4" aria-hidden="true" />
-              Conector activo · {getConnectorLabel(state.bridge.connectorType)}
+              Conector configurado · {getConnectorLabel(state.bridge.connectorType)}
             </div>
             <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100">
               Hilo configurado: «{state.bridge.gmailSubject}»
@@ -313,92 +422,6 @@ export function DashboardView({
             </p>
           </div>
         </div>
-      </section>
-
-      {/* Resumen ejecutivo automático */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Hecho hoy */}
-        <article className="card-surface rounded-3xl p-4 space-y-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Hecho hoy
-            </h3>
-            <span className="font-mono tabular-nums text-lg font-semibold text-teal-700 dark:text-teal-400">
-              {summary.doneToday.length}
-            </span>
-          </div>
-          {summary.doneToday.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Aún no se han marcado tareas como «Hecho» hoy.
-            </p>
-          ) : (
-            <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
-              {summary.doneToday.map((t) => (
-                <li key={t.id} className="leading-snug">
-                  · {t.title}
-                </li>
-              ))}
-            </ul>
-          )}
-        </article>
-
-        {/* Bloqueado esperando a Instinct */}
-        <article className="card-surface rounded-3xl p-4 space-y-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Esperando a Instinct
-            </h3>
-            <span className="font-mono tabular-nums text-lg font-semibold text-amber-700 dark:text-amber-400">
-              {summary.blockedInstinct.length + summary.awaitingMessages.length}
-            </span>
-          </div>
-          <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
-            {summary.blockedInstinct.map((t) => (
-              <li key={t.id} className="leading-snug">
-                · {t.title}
-              </li>
-            ))}
-            {summary.draftMessages.length > 0 && (
-              <li className="text-amber-700 dark:text-amber-400 font-medium">
-                {summary.draftMessages.length} borrador(es) por enviar a Gmail
-              </li>
-            )}
-            {summary.blockedInstinct.length === 0 && summary.draftMessages.length === 0 && (
-              <li className="text-slate-500 dark:text-slate-400">
-                Sin pendientes bloqueados con Instinct.
-              </li>
-            )}
-          </ul>
-        </article>
-
-        {/* Requiere atención urgente de Aarón */}
-        <article className="card-surface rounded-3xl p-4 space-y-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Atención urgente de Aarón
-            </h3>
-            <span className="font-mono tabular-nums text-lg font-semibold text-rose-700 dark:text-rose-400">
-              {summary.urgentAaron.length + summary.pendingDecisions.length}
-            </span>
-          </div>
-          <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
-            {summary.pendingDecisions.map((d) => (
-              <li key={d.id} className="leading-snug font-medium text-rose-800 dark:text-rose-300">
-                · Decisión: {d.title}
-              </li>
-            ))}
-            {summary.urgentAaron.map((t) => (
-              <li key={t.id} className="leading-snug">
-                · Tarea: {t.title}
-              </li>
-            ))}
-            {summary.urgentAaron.length === 0 && summary.pendingDecisions.length === 0 && (
-              <li className="text-slate-500 dark:text-slate-400">
-                No hay bloqueos urgentes para Aarón.
-              </li>
-            )}
-          </ul>
-        </article>
       </section>
 
       {/* Simulador de Webhook de Gmail */}
