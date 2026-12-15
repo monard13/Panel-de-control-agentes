@@ -43,7 +43,7 @@ export default function App() {
     resetSeedData,
   } = useAppState();
 
-  const [activeTab, setActiveTab] = useState<NavTab>('chat');
+  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [showNotifications, setShowNotifications] = useState(false);
   const [codeInput, setCodeInput] = useState('');
 
@@ -257,6 +257,7 @@ export default function App() {
           <DashboardView
             state={state}
             onOpenTasks={() => setActiveTab('tasks')}
+            onOpenThread={(threadId) => { setActiveThread(threadId); setActiveTab('chat'); }}
             onOpenDecisions={() => setActiveTab('decisions')}
             onRecordBridgeCheck={recordBridgeCheck}
             onSimulateWebhook={simulateGmailWebhook}
