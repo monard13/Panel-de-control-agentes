@@ -54,3 +54,48 @@ export function syncModeFromProbe(status: number | null): SyncMode {
   if (status === 401) return 'needs_code';
   return 'local';
 }
+
+/** Replays browser edits on the latest server snapshot without replacing unrelated data. */
+export function rebaseState<T>(base: T, local: T, remote: T) {
+  const conflicts: string[] = [];
+  const isRecord = (v: unknown): v is Record<string, unknown> =>
+    v !== null && typeof v === 'object' && !Array.isArray(v);
+  const equal = (a: unknown, b: unknown): boolean => {
+    if (Object.is(a, b)) return true;
+    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => equal(x, b[i]));
+    if (isRecord(a) && isRecord(b)) {
+      const keys = Object.keys(a);
+      return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && equal(a[k], b[k]));
+    }
+    return false;
+  };
+  const keyed = (v: unknown): v is Array<Record<string, unknown> & { id: string }> =>
+    Array.isArray(v) && v.every(x => isRecord(x) && typeof x.id === 'string') &&
+    new Set(v.map(x => x.id)).size === v.length;
+
+  function merge(b: unknown, l: unknown, r: unknown, path: string, preferLocal: boolean): unknown {
+    if (equal(b, l) || equal(l, r)) return r;
+    if (equal(b, r)) return l;
+    if (isRecord(b) && isRecord(l) && isRecord(r)) {
+      const out = Object.create(null) as Record<string, unknown>;
+      for (const k of new Set([...Object.keys(r), ...Object.keys(l), ...Object.keys(b)])) {
+        const next = merge(Object.hasOwn(b, k) ? b[k] : undefined, Object.hasOwn(l, k) ? l[k] : undefined, Object.hasOwn(r, k) ? r[k] : undefined, path ? path + '.' + k : k, preferLocal);
+        if (next !== undefined) out[k] = next;
+      }
+      return out;
+    }
+    if (keyed(b) && keyed(l) && keyed(r)) {
+      const maps = [b, l, r].map(list => new Map(list.map(item => [item.id, item])));
+      return [...new Set([...r, ...l].map(item => item.id))]
+        .map(id => merge(maps[0].get(id), maps[1].get(id), maps[2].get(id), path + '[' + id + ']', preferLocal))
+        .filter(item => item !== undefined);
+    }
+    if (path.endsWith('.updatedAt') && typeof l === 'string' && typeof r === 'string') return l > r ? l : r;
+    if (path === 'activeThreadId' || path === 'theme') return l;
+    if (preferLocal) conflicts.push(path);
+    return preferLocal ? l : r;
+  }
+  const state = merge(base, local, remote, '', true) as T;
+  const remoteChoice = conflicts.length ? merge(base, local, remote, '', false) as T : state;
+  return { state, remoteChoice, conflicts };
+}

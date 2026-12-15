@@ -22,6 +22,8 @@ export default function App() {
     state,
     toast,
     syncMode,
+    syncConflicts,
+    resolveSyncConflict,
     submitAccessCode,
     showToast,
     toggleTheme,
@@ -216,6 +218,16 @@ export default function App() {
 
       {/* Contenido principal */}
       <main className="flex-1 min-w-0 px-4 py-4 sm:px-6 sm:py-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        {syncConflicts.length > 0 && (
+          <section className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100" aria-labelledby="sync-conflict-title">
+            <h2 id="sync-conflict-title" className="text-sm font-bold" role="status">Ediciones simultáneas pendientes</h2>
+            <p className="mt-1 text-sm">Tus ediciones siguen aquí. Elige qué versión usar en los datos que cambiaron en ambas sesiones. Las demás ediciones se conservan.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => resolveSyncConflict('local')} className="min-h-11 rounded-xl bg-amber-900 px-3 text-sm font-semibold text-white hover:bg-amber-800">Conservar mis cambios</button>
+              <button type="button" onClick={() => resolveSyncConflict('remote')} className="min-h-11 rounded-xl border border-amber-500 px-3 text-sm font-semibold hover:bg-amber-100 dark:hover:bg-amber-900">Usar cambios del servidor</button>
+            </div>
+          </section>
+        )}
         {activeTab === 'chat' && (
           <ConversationView
             state={state}
@@ -244,6 +256,8 @@ export default function App() {
         {activeTab === 'dashboard' && (
           <DashboardView
             state={state}
+            onOpenTasks={() => setActiveTab('tasks')}
+            onOpenDecisions={() => setActiveTab('decisions')}
             onRecordBridgeCheck={recordBridgeCheck}
             onSimulateWebhook={simulateGmailWebhook}
             onResetSeedData={resetSeedData}

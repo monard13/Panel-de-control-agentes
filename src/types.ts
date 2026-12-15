@@ -1,4 +1,4 @@
-export type Participant = 'Aarón' | 'Invictus' | 'Instinct';
+export type Participant = 'Aarón' | 'Sahara' | 'Invictus' | 'Instinct';
 
 export type ConnectorType = 'gmail_bridge' | 'manual_paste' | 'future_api';
 

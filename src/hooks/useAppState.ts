@@ -20,7 +20,7 @@ import {
   pushRemoteState,
   saveAccessCode,
 } from '../services/remoteStorage';
-import { syncModeFromProbe, SyncMode } from '../utils/stateSync';
+import { rebaseState, syncModeFromProbe, SyncMode } from '../utils/stateSync';
 import {
   addMessageState,
   addTaskState,
@@ -38,113 +38,142 @@ export function useAppState() {
   const [toast, setToast] = useState<string | null>(null);
   const [syncMode, setSyncMode] = useState<SyncMode>('local');
   const [accessCode, setAccessCode] = useState<string>(() => loadAccessCode());
-  const remoteVersionRef = useRef(0);
-  const remoteReadyRef = useRef(false);
-  const pushTimerRef = useRef<number | null>(null);
+  const [syncConflicts, setSyncConflicts] = useState<string[]>([]);
+  const draftRef = useRef(state);
+  draftRef.current = state;
+  const baseRef = useRef<AppState | null>(null);
+  const conflictBaseRef = useRef<AppState | null>(null);
+  const conflictRef = useRef<ReturnType<typeof rebaseState<AppState>> | null>(null);
+  const pullOrPush = useRef<((pull: boolean) => Promise<void>) | null>(null);
+  const draftKey = 'puente-pending-v1';
 
-  // Persistencia local inmediata (respaldo y modo sin backend).
+  // Keep each open tab's pending edits independent, including on reload.
   useEffect(() => {
     void storageService.saveState(state);
+    try {
+      if (baseRef.current) {
+        sessionStorage.setItem(draftKey, JSON.stringify({ base: conflictBaseRef.current ?? baseRef.current, draft: state }));
+      }
+    } catch {
+      // Browser storage may be unavailable; the in-memory draft remains intact.
+    }
   }, [state]);
 
-  // Sincronización con el backend compartido, si está configurado.
+  const resolveSyncConflict = (choice: 'local' | 'remote') => {
+    const conflict = conflictRef.current;
+    if (!conflict || !baseRef.current) return;
+    const afterReview = rebaseState(conflict.state, draftRef.current,
+      choice === 'local' ? conflict.state : conflict.remoteChoice).state;
+    conflictBaseRef.current = null;
+    conflictRef.current = null;
+    setSyncConflicts([]);
+    draftRef.current = afterReview;
+    setState(afterReview);
+    void pullOrPush.current?.(false);
+  };
+
   useEffect(() => {
     let cancelled = false;
-    const probe = async () => {
+    let busy = false;
+    let version = 0;
+    let initialized = false;
+    let restored = false;
+    let restoredDraft: { base: AppState; draft: AppState } | null = null;
+    try {
+      const raw = sessionStorage.getItem(draftKey);
+      if (raw) restoredDraft = JSON.parse(raw);
+    } catch {
+      // Do not use a malformed browser draft.
+    }
+
+    const accept = (remote: AppState, remoteVersion: number) => {
+      const normalized = normalizeState(remote);
+      if (!restored && restoredDraft?.base && restoredDraft.draft) {
+        baseRef.current = normalizeState(restoredDraft.base);
+        draftRef.current = normalizeState(restoredDraft.draft);
+      }
+      restored = true;
+      const before = baseRef.current;
+      const merged = baseRef.current
+        ? rebaseState(baseRef.current, draftRef.current, normalized)
+        : { state: { ...normalized, theme: draftRef.current.theme }, remoteChoice: normalized, conflicts: [] };
+      baseRef.current = normalized;
+      version = remoteVersion;
+      if (merged.conflicts.length) {
+        conflictBaseRef.current = before;
+        conflictRef.current = merged;
+        setSyncConflicts(merged.conflicts);
+        showToast('Hay cambios simultáneos. Tu borrador sigue aquí; elige qué versión conservar.');
+      }
+      draftRef.current = merged.state;
+      setState(merged.state);
+    };
+
+    const sync = async (pull: boolean) => {
+      if (cancelled || busy || conflictRef.current) return;
+      busy = true;
       try {
-        const result = await fetchRemoteState(accessCode);
-        if (cancelled) return;
-        const mode = syncModeFromProbe(result.status);
-        if (mode === 'remote') {
-          if (result.state) {
-            remoteVersionRef.current = result.version;
-            remoteReadyRef.current = true;
-            setState(normalizeState(result.state));
-          } else {
-            // Base vacía: el estado local sube como inicial (sin pérdida).
-            const local = loadStateSync();
-            const pushed = await pushRemoteState(accessCode, local, 0);
-            if (pushed.status === 200 && pushed.version !== null) {
-              remoteVersionRef.current = pushed.version;
-              remoteReadyRef.current = true;
-              showToast('Estado local subido como inicial a la base compartida');
-            }
+        if (!initialized || pull) {
+          const result = await fetchRemoteState(accessCode);
+          if (cancelled) return;
+          if (result.status !== 200) {
+            setSyncMode(initialized && result.status !== 401 ? 'offline' : syncModeFromProbe(result.status));
+            return;
           }
+          if (result.state && (!initialized || result.version > version)) {
+            accept(result.state, result.version);
+          }
+          if (!result.state && !initialized) {
+            baseRef.current = null;
+            version = result.version;
+          }
+          initialized = true;
           setSyncMode('remote');
+        }
+        if (conflictRef.current) return;
+        // Navigation and theme are tab preferences, not reasons to overwrite the board.
+        const draft = draftRef.current;
+        const outgoing = baseRef.current
+          ? { ...draft, theme: baseRef.current.theme, activeThreadId: baseRef.current.activeThreadId }
+          : draft;
+        if (baseRef.current && JSON.stringify(baseRef.current) === JSON.stringify(outgoing)) return;
+        const result = await pushRemoteState(accessCode, outgoing, version);
+        if (cancelled) return;
+        if (result.status === 200 && result.version !== null) {
+          version = result.version;
+          baseRef.current = outgoing;
+          try { sessionStorage.setItem(draftKey, JSON.stringify({ base: outgoing, draft: draftRef.current })); } catch {}
+          setSyncMode('remote');
+        } else if (result.status === 409) {
+          const fresh = await fetchRemoteState(accessCode);
+          if (cancelled) return;
+          if (fresh.status === 200 && fresh.state) accept(fresh.state, fresh.version);
+          else setSyncMode(fresh.status === 401 ? 'needs_code' : 'offline');
         } else {
-          setSyncMode(mode);
+          setSyncMode(result.status === 401 ? 'needs_code' : 'offline');
         }
       } catch {
-        if (!cancelled) setSyncMode('local');
+        if (!cancelled) setSyncMode('offline');
+      } finally {
+        busy = false;
       }
     };
-    void probe();
+
+    pullOrPush.current = sync;
+    void sync(true);
+    const id = window.setInterval(() => void sync(true), 30_000);
     return () => {
       cancelled = true;
+      window.clearInterval(id);
+      pullOrPush.current = null;
     };
-    // Solo al montar y cuando cambia el código de acceso.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessCode]);
 
-  // Subida con debounce tras cada cambio en modo remoto.
   useEffect(() => {
-    if (syncMode !== 'remote' || !remoteReadyRef.current) return;
-    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
-    pushTimerRef.current = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const result = await pushRemoteState(
-            accessCode,
-            state,
-            remoteVersionRef.current
-          );
-          if (result.status === 200 && result.version !== null) {
-            remoteVersionRef.current = result.version;
-          } else if (result.status === 409) {
-            const fresh = await fetchRemoteState(accessCode);
-            if (fresh.status === 200 && fresh.state) {
-              remoteVersionRef.current = fresh.version;
-              setState(normalizeState(fresh.state));
-              showToast(
-                'Otro dispositivo actualizó la Puente: recargué el estado más reciente'
-              );
-            }
-          } else if (result.status === 401) {
-            remoteReadyRef.current = false;
-            setSyncMode('needs_code');
-          }
-        } catch {
-          setSyncMode('offline');
-        }
-      })();
-    }, 800);
-    return () => {
-      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
-    };
-  }, [state, syncMode, accessCode]);
-
-  // Revisión periódica: trae cambios de otros dispositivos y del webhook.
-  useEffect(() => {
-    if (syncMode !== 'remote') return;
-    const id = window.setInterval(() => {
-      void (async () => {
-        try {
-          const fresh = await fetchRemoteState(accessCode);
-          if (
-            fresh.status === 200 &&
-            fresh.state &&
-            fresh.version > remoteVersionRef.current
-          ) {
-            remoteVersionRef.current = fresh.version;
-            setState(normalizeState(fresh.state));
-          }
-        } catch {
-          // Sin conexión momentánea: se reintenta en el siguiente ciclo.
-        }
-      })();
-    }, 30_000);
-    return () => window.clearInterval(id);
-  }, [syncMode, accessCode]);
+    if (syncMode !== 'remote' || syncConflicts.length) return;
+    const timer = window.setTimeout(() => void pullOrPush.current?.(false), 800);
+    return () => window.clearTimeout(timer);
+  }, [state, syncMode, syncConflicts.length]);
 
   const submitAccessCode = (code: string) => {
     const clean = code.trim();
@@ -321,6 +350,8 @@ export function useAppState() {
     state,
     toast,
     syncMode,
+    syncConflicts,
+    resolveSyncConflict,
     submitAccessCode,
     showToast,
     toggleTheme,

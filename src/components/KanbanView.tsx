@@ -130,6 +130,7 @@ export function KanbanView({
                 }
                 className="w-full min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-medium text-slate-900 dark:text-slate-100"
               >
+                <option value="Sahara">Sahara</option>
                 <option value="Invictus">Invictus</option>
                 <option value="Instinct">Instinct</option>
                 <option value="Aarón">Aarón</option>
@@ -211,7 +212,7 @@ export function KanbanView({
             aria-label="Filtrar por responsable"
             className="inline-flex items-center gap-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 p-1"
           >
-            {(['Todos', 'Invictus', 'Instinct', 'Aarón'] as const).map((person) => (
+            {(['Todos', 'Sahara', 'Invictus', 'Instinct', 'Aarón'] as const).map((person) => (
               <button
                 key={person}
                 type="button"
@@ -396,7 +397,8 @@ export function KanbanView({
                     }}
                     className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100"
                   >
-                    <option value="Invictus">Invictus</option>
+                    <option value="Sahara">Sahara</option>
+                <option value="Invictus">Invictus</option>
                     <option value="Instinct">Instinct</option>
                     <option value="Aarón">Aarón</option>
                   </select>
